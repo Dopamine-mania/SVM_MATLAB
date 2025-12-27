@@ -1,0 +1,51 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Output files (generated, excluded to reduce repo size)
+bearing_diagnosis/outputs/
+bearing_diagnosis/logs/
+
+# Cache files (generated, too large for GitHub)
+bearing_diagnosis/cache/
+*.pkl
+
+# Model files (can be regenerated)
+bearing_diagnosis/models/
+
+# Data files (TOO LARGE - excluded from GitHub)
+bearing_diagnosis/数据/
+数据/
+数据.zip
+*.csv
+*.mat
+*.zip
+
+# MATLAB generated files
+*.asv
+*.m~
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Large log files
+*.log
