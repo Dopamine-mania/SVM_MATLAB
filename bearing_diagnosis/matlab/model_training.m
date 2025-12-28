@@ -61,9 +61,16 @@ function training_results = model_training(feature_data, cfg)
         features = feature_data.features.(combo);
         labels = feature_data.labels;
 
+        % Apply feature selection for XYZ combination (Phase 2 optimization)
+        if strcmp(combo, 'XYZ') && cfg.USE_FEATURE_SELECTION
+            fprintf('\nApplying RF K=30 feature selection for XYZ...\n');
+            fprintf('  Original features: %d → Selected: %d\n', size(features, 2), cfg.FEATURE_SELECTION_K);
+            features = features(:, cfg.RF_SELECTED_INDICES);
+        end
+
         fprintf('\nTraining SVM for %s combination...\n', combo);
         fprintf('  Feature dimensions: (%d, %d)\n', size(features, 1), size(features, 2));
-        fprintf('  Kernel: %s, C: %.1f\n', cfg.SVM_KERNEL, cfg.SVM_C);
+        fprintf('  Kernel: %s, C: %.1f, gamma: %.4f\n', cfg.SVM_KERNEL, cfg.SVM_C, cfg.SVM_GAMMA);
 
         % Train-test split (stratified 70-30)
         rng(cfg.RANDOM_SEED);  % Set random seed for reproducibility
@@ -80,12 +87,24 @@ function training_results = model_training(feature_data, cfg)
         [X_train_scaled, mu, sigma] = zscore(X_train);
         X_test_scaled = (X_test - mu) ./ sigma;  % Use train statistics
 
+        % Calculate KernelScale from gamma
+        % MATLAB: K(x,y) = exp(-||x-y||^2 / (2*sigma^2)), sigma = KernelScale
+        % sklearn: K(x,y) = exp(-gamma * ||x-y||^2), gamma = 1/(2*sigma^2)
+        % Therefore: sigma = 1 / sqrt(2*gamma)
+        if isnumeric(cfg.SVM_GAMMA)
+            kernel_scale = 1 / sqrt(2 * cfg.SVM_GAMMA);
+            fprintf('  KernelScale: %.4f (from gamma=%.4f)\n', kernel_scale, cfg.SVM_GAMMA);
+        else
+            kernel_scale = 'auto';
+            fprintf('  KernelScale: auto\n');
+        end
+
         % Train SVM with RBF kernel
         fprintf('  Training SVM...\n');
         SVMModel = fitcsvm(X_train_scaled, y_train, ...
             'KernelFunction', cfg.SVM_KERNEL, ...
             'BoxConstraint', cfg.SVM_C, ...
-            'KernelScale', 'auto', ...
+            'KernelScale', kernel_scale, ...
             'Standardize', false);  % Already standardized
 
         % Note: For multi-class, MATLAB automatically uses one-vs-one approach
@@ -97,7 +116,7 @@ function training_results = model_training(feature_data, cfg)
                 % For multi-class, we use fitcecoc() (Error-Correcting Output Codes)
                 template = templateSVM('KernelFunction', cfg.SVM_KERNEL, ...
                     'BoxConstraint', cfg.SVM_C, ...
-                    'KernelScale', 'auto', ...
+                    'KernelScale', kernel_scale, ...
                     'Standardize', false);
 
                 SVMModel = fitcecoc(X_train_scaled, y_train, ...

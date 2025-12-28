@@ -11,7 +11,8 @@ from sklearn.metrics import accuracy_score, confusion_matrix, classification_rep
 from typing import Dict, Tuple
 import pickle
 from pathlib import Path
-from config import TRAIN_TEST_SPLIT, RANDOM_SEED, SVM_KERNEL, SVM_C, SVM_GAMMA, CLASS_NAMES, MODEL_DIR
+from config import (TRAIN_TEST_SPLIT, RANDOM_SEED, SVM_KERNEL, SVM_C, SVM_GAMMA, CLASS_NAMES, MODEL_DIR,
+                    USE_FEATURE_SELECTION, RF_SELECTED_INDICES, FEATURE_SELECTION_K)
 
 
 def train_svm_with_gridsearch(features: np.ndarray,
@@ -19,7 +20,8 @@ def train_svm_with_gridsearch(features: np.ndarray,
                                combination: str,
                                test_size: float = TRAIN_TEST_SPLIT,
                                random_state: int = RANDOM_SEED,
-                               feature_selection_k: int = None) -> Dict:
+                               feature_selection_k: int = None,
+                               rf_indices: list = None) -> Dict:
     """
     Train SVM classifier with 5-fold CV and hyperparameter grid search
 
@@ -49,7 +51,13 @@ def train_svm_with_gridsearch(features: np.ndarray,
 
     # Feature selection if specified
     feature_selector = None
-    if feature_selection_k is not None and feature_selection_k < features.shape[1]:
+    if rf_indices is not None:
+        # Phase 2 optimization: Use pre-selected RF feature indices
+        print(f"  RF feature selection (Phase 2): {features.shape[1]} → {len(rf_indices)} features")
+        features = features[:, rf_indices]
+        print(f"  Selected features: {features.shape[1]}")
+    elif feature_selection_k is not None and feature_selection_k < features.shape[1]:
+        # Phase 1: Use SelectKBest
         print(f"  Feature selection: {features.shape[1]} → {feature_selection_k} features")
         feature_selector = SelectKBest(f_classif, k=feature_selection_k)
         features = feature_selector.fit_transform(features, labels)
@@ -262,16 +270,23 @@ def train_all_combinations(feature_data: Dict, save_models: bool = True, generat
     results = {}
 
     # Train for each combination using GridSearchCV
-    # Apply feature selection for XYZ to reduce overfitting (60 → 50 features)
+    # Phase 2 optimization: Apply RF feature selection for XYZ (60 → 30 features)
     for combination in ['X', 'Y', 'Z', 'XY', 'XZ', 'YZ', 'XYZ']:
-        # Feature selection: XYZ benefits from dimensionality reduction
-        feature_k = 50 if combination == 'XYZ' else None
+        # Feature selection: Use RF-selected indices for XYZ if enabled
+        rf_indices = None
+        feature_k = None
+
+        if combination == 'XYZ' and USE_FEATURE_SELECTION:
+            rf_indices = RF_SELECTED_INDICES  # Phase 2: RF K=30
+        elif combination == 'XYZ':
+            feature_k = 50  # Phase 1 fallback: SelectKBest K=50
 
         result = train_svm_with_gridsearch(
             features[combination],
             labels,
             combination,
-            feature_selection_k=feature_k
+            feature_selection_k=feature_k,
+            rf_indices=rf_indices
         )
         results[combination] = result
 
